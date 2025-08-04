@@ -2,6 +2,7 @@ package dev.mayankmkh.intellij.linear
 
 import com.intellij.openapi.project.Project
 import com.intellij.tasks.config.BaseRepositoryEditor
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.Consumer
 import com.intellij.util.ui.FormBuilder
@@ -15,6 +16,7 @@ class LinearRepositoryEditor(
 ) : BaseRepositoryEditor<LinearRepository>(project, linearRepository, changeListener) {
     private lateinit var myWorkspaceLabel: JBLabel
     private lateinit var myWorkspaceText: JTextField
+    private lateinit var myCacheCheckBox: JBCheckBox
 
     init {
         myPasswordLabel.text = "API key:"
@@ -40,13 +42,19 @@ class LinearRepositoryEditor(
         myWorkspaceLabel = JBLabel("Workspace ID:")
         myWorkspaceText = JTextField(myRepository.workspaceId)
         installListener(myWorkspaceText)
+
+        myCacheCheckBox = JBCheckBox("Disable cache for issue queries", myRepository.disableCache)
+        installListener(myCacheCheckBox)
+
         return FormBuilder.createFormBuilder()
             .addLabeledComponent(myWorkspaceLabel, myWorkspaceText)
+            .addComponent(myCacheCheckBox)
             .panel
     }
 
     override fun apply() {
         myRepository.workspaceId = myWorkspaceText.text.trim()
+        myRepository.disableCache = myCacheCheckBox.isSelected
         super.apply()
         updateTestButton()
     }
