@@ -3,6 +3,7 @@ package dev.mayankmkh.intellij.linear
 import com.apollographql.apollo3.ApolloClient
 import com.apollographql.apollo3.api.Optional
 import com.apollographql.apollo3.api.Query
+
 import com.intellij.tasks.CustomTaskState
 import com.intellij.tasks.Task
 import dev.mayankmkh.intellij.linear.apolloGenerated.GetIssueStatesQuery
@@ -27,11 +28,12 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
         offset: Int,
         limit: Int,
         withClosed: Boolean,
+        useCache: Boolean,
     ): List<ShortIssueConnection.Node> {
         // FIXME: 04/04/21 Ignoring withClosed for now
-        LOG.info("query: $query, offset: $offset, limit: $limit, withClosed: $withClosed")
+        LOG.info("query: $query, offset: $offset, limit: $limit, withClosed: $withClosed, useCache: $useCache")
         return try {
-            runBlocking(Job()) { getIssues(teamId, query, offset, limit) }
+            runBlocking(Job()) { getIssues(teamId, query, offset, limit, useCache) }
         } catch (e: InterruptedException) {
             emptyList()
         }
@@ -42,20 +44,23 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
         query: String?,
         offset: Int,
         limit: Int,
+        useCache: Boolean,
     ): List<ShortIssueConnection.Node> {
         return if (query.isNullOrBlank()) {
-            val pageInfo = getIssuesPageInfo(teamId, offset)
+            val pageInfo = getIssuesPageInfo(teamId, offset, useCache)
             getIssuesInternal(
                 limit,
                 pageInfo,
+                useCache,
                 createQuery = { numberOfItems, endCursor -> IssuesQuery(teamId, numberOfItems, endCursor) },
                 getShortIssueConnection = { it.team.issues.shortIssueConnection },
             )
         } else {
-            val pageInfo = getSearchIssuesPageInfo(teamId, query, offset)
+            val pageInfo = getSearchIssuesPageInfo(teamId, query, offset, useCache)
             getIssuesInternal(
                 limit,
                 pageInfo,
+                useCache,
                 createQuery = { numberOfItems, endCursor ->
                     SearchIssuesQuery(
                         query,
@@ -72,6 +77,7 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
     private suspend fun <D : Query.Data> getIssuesInternal(
         limit: Int,
         initialIssuePageInfo: PageInfoIssueConnection.PageInfo?,
+        useCache: Boolean,
         createQuery: (offset: Int, endCursor: Optional<String>) -> Query<D>,
         getShortIssueConnection: (data: D) -> ShortIssueConnection,
     ) = withContext(Dispatchers.IO) {
@@ -85,7 +91,11 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             LOG.info("remainingIssues: $remainingIssues")
             val numberOfItems = remainingIssues.coerceAtMost(BATCH_SIZE)
             val issuesQuery = createQuery(numberOfItems, Optional.presentIfNotNull(pageInfo.endCursor))
-            val response = apolloClient.query(issuesQuery).execute()
+            val response = if (useCache) {
+                apolloClient.query(issuesQuery).execute()
+            } else {
+                apolloClient.query(issuesQuery).execute()
+            }
 
             val data = response.data ?: break
             val shortIssueConnection = getShortIssueConnection(data)
@@ -104,9 +114,11 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
     private suspend fun getIssuesPageInfo(
         teamId: String,
         offset: Int,
+        useCache: Boolean,
     ): PageInfoIssueConnection.PageInfo? {
         return getPageInfoInternal(
             offset,
+            useCache,
             createQuery = { pageOffset, endCursor -> GetPageInfoQuery(teamId, pageOffset, endCursor) },
             getPageInfoIssueConnection = { it.team.issues.pageInfoIssueConnection },
         )
@@ -116,9 +128,11 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
         teamId: String,
         query: String,
         offset: Int,
+        useCache: Boolean,
     ): PageInfoIssueConnection.PageInfo? {
         return getPageInfoInternal(
             offset,
+            useCache,
             createQuery = { pageOffset, endCursor ->
                 GetSearchIssuesPageInfoQuery(
                     query,
@@ -133,6 +147,7 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
 
     private suspend fun <D : Query.Data> getPageInfoInternal(
         startOffset: Int,
+        useCache: Boolean,
         createQuery: (offset: Int, endCursor: Optional<String>) -> Query<D>,
         getPageInfoIssueConnection: (data: D) -> PageInfoIssueConnection,
     ): PageInfoIssueConnection.PageInfo? =
@@ -161,8 +176,8 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             }
         }
 
-    suspend fun getAvailableTaskStates(task: Task): MutableSet<CustomTaskState> =
-        withContext(Dispatchers.IO) {
+    suspend fun getAvailableTaskStates(task: Task): MutableSet<CustomTaskState> {
+        return runBlocking {
             val response = apolloClient.query(GetIssueStatesQuery(task.id)).execute()
             response.errors?.getOrNull(0)?.let {
                 throw IllegalArgumentException(it.message)
@@ -170,12 +185,13 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             response.data?.issue?.team?.states?.nodes?.map { CustomTaskState(it.id, it.name) }?.toMutableSet()
                 ?: mutableSetOf()
         }
+    }
 
     suspend fun setTaskState(
         task: Task,
         state: CustomTaskState,
-    ): Unit =
-        withContext(Dispatchers.IO) {
+    ) {
+        runBlocking {
             val response = apolloClient.mutation(UpdateIssueStateMutation(task.id, state.id)).execute()
             response.errors?.getOrNull(0)?.let {
                 throw IllegalArgumentException(it.message)
@@ -184,6 +200,7 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
                 "State could not be updated for Task ${task.id} to ${state.presentableName}"
             }
         }
+    }
 
     companion object {
         private val LOG: Logger = Logger.getLogger(LinearRemoteDataSource::class.simpleName)

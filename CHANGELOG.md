@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [2.0.1]
+
+### Added
+
+- Option to disable cache for issue queries in repository settings
+- Fresh issue data when cache is disabled
+
+### Fixed
+
+- Issue states not loading due to coroutine context incompatibility
+- ClassCastException when getting or setting task states
+
 ## [2.0.0]
 
 ### Added

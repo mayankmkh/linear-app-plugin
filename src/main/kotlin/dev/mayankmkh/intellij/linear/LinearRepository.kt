@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 @Tag("Linear")
 class LinearRepository : NewBaseRepositoryImpl {
     var workspaceId: String = ""
+    var disableCache: Boolean = false
 
     private val apiKeyProvider = ApiKeyProvider { password }
     private val remoteDataSource = LinearRemoteDataSource(createApolloClient(API_URL, apiKeyProvider))
@@ -32,6 +33,7 @@ class LinearRepository : NewBaseRepositoryImpl {
 
     constructor(other: LinearRepository) : super(other) {
         workspaceId = other.workspaceId
+        disableCache = other.disableCache
     }
 
     override fun clone(): BaseRepository = LinearRepository(this)
@@ -62,7 +64,7 @@ class LinearRepository : NewBaseRepositoryImpl {
         limit: Int,
         withClosed: Boolean,
     ): Array<LinearTask> {
-        val issues = remoteDataSource.getIssues(getTeamId(), query, offset, limit, withClosed)
+        val issues = remoteDataSource.getIssues(getTeamId(), query, offset, limit, withClosed, !disableCache)
         return issues.map2Array { LinearTask(it, this) }
     }
 
@@ -110,11 +112,13 @@ class LinearRepository : NewBaseRepositoryImpl {
 
         other as LinearRepository
 
-        return workspaceId == other.workspaceId
+        return workspaceId == other.workspaceId && disableCache == other.disableCache
     }
 
     override fun hashCode(): Int {
-        return workspaceId.hashCode()
+        var result = workspaceId.hashCode()
+        result = 31 * result + disableCache.hashCode()
+        return result
     }
 
     companion object {
