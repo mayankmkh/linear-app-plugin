@@ -46,7 +46,7 @@ query Issues($teamId: String!, $count: Int!, $endCursor: String){
     }
 }
 
-query SearchIssues($query:String!, $teamId: String!, $count: Int!, $endCursor: String){
+query SearchIssues($query:String!, $teamId: ID!, $count: Int!, $endCursor: String){
     issueSearch(
         first: $count,
         after: $endCursor,
@@ -54,7 +54,7 @@ query SearchIssues($query:String!, $teamId: String!, $count: Int!, $endCursor: S
         query: $query,
         filter: {
             team: {
-                key: {
+                id: {
                     eq: $teamId
                 }
             }
@@ -72,7 +72,7 @@ query GetPageInfo($teamId: String!, $offset: Int!, $endCursor: String) {
     }
 }
 
-query GetSearchIssuesPageInfo($query:String!, $teamId: String!, $offset: Int!, $endCursor: String) {
+query GetSearchIssuesPageInfo($query:String!, $teamId: ID!, $offset: Int!, $endCursor: String) {
     issueSearch(
         first: $offset,
         after: $endCursor,
@@ -80,7 +80,7 @@ query GetSearchIssuesPageInfo($query:String!, $teamId: String!, $offset: Int!, $
         query: $query,
         filter: {
             team: {
-                key: {
+                id: {
                     eq: $teamId
                 }
             }
