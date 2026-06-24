@@ -18,7 +18,8 @@ class LinearRepositoryEditor(
 
     init {
         myPasswordLabel.text = "API key:"
-        myUsernameLabel.text = "Team Key:"
+        myUsernameLabel.text = "Team Keys:"
+        myUserNameText.toolTipText = "Comma-separated list of team keys (e.g., ENG,DESIGN,OPS)"
 
         myUrlLabel.isVisible = false
         myURLText.isVisible = false

@@ -77,7 +77,7 @@ class LinearSearchIntegrationTest {
         // Search for a common word that should return results
         val issues =
             remoteDataSource.getIssues(
-                teamId = teamId,
+                teamIds = listOf(teamId),
                 query = "vendor",
                 offset = 0,
                 limit = 50000,
@@ -99,7 +99,7 @@ class LinearSearchIntegrationTest {
         // Search using the full identifier format (e.g., "DIS-1673")
         val issues =
             remoteDataSource.getIssues(
-                teamId = teamId,
+                teamIds = listOf(teamId),
                 query = "DIS-1673",
                 offset = 0,
                 limit = 10,
@@ -120,7 +120,7 @@ class LinearSearchIntegrationTest {
         // Search using just the number (e.g., "1673")
         val issues =
             remoteDataSource.getIssues(
-                teamId = teamId,
+                teamIds = listOf(teamId),
                 query = "1673",
                 offset = 0,
                 limit = 10,
@@ -141,7 +141,7 @@ class LinearSearchIntegrationTest {
         // Search with empty query should return issues ordered by updatedAt
         val issues =
             remoteDataSource.getIssues(
-                teamId = teamId,
+                teamIds = listOf(teamId),
                 query = null,
                 offset = 0,
                 limit = 10,
@@ -157,7 +157,7 @@ class LinearSearchIntegrationTest {
         val limit = 5
         val issues =
             remoteDataSource.getIssues(
-                teamId = teamId,
+                teamIds = listOf(teamId),
                 query = null,
                 offset = 0,
                 limit = limit,

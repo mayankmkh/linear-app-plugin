@@ -18,7 +18,7 @@ class LinearRepository : NewBaseRepositoryImpl {
     var workspaceId: String = ""
 
     @Transient
-    private var teamId: String? = null
+    private var teamIds: Map<String, String>? = null
 
     private val apiKeyProvider by lazy { ApiKeyProvider { password } }
     private val remoteDataSource by lazy { LinearRemoteDataSource(createApolloClient(API_URL, apiKeyProvider)) }
@@ -45,28 +45,29 @@ class LinearRepository : NewBaseRepositoryImpl {
     }
 
     override fun getPresentableName(): String {
-//        return "Linear team: ${getTeamKey()}"
+//        return "Linear team: ${getTeamKeys()}"
         val name = super.getPresentableName()
-        return name + "/" + workspaceId.ifEmpty { "{workspaceId}" } + "/team/${getTeamKey()}"
+        return name + "/" + workspaceId.ifEmpty { "{workspaceId}" } + "/teams/${getTeamKeys().joinToString(",")}"
     }
 
     override fun isConfigured(): Boolean =
-        super.isConfigured() && password.isNotBlank() && getTeamKey().isNotBlank() && workspaceId.isNotBlank()
+        super.isConfigured() && password.isNotBlank() && getTeamKeys().isNotEmpty() && workspaceId.isNotBlank()
 
-    private fun getTeamKey() = username
+    private fun getTeamKeys(): List<String> =
+        username.split(",").map { it.trim() }.filter { it.isNotBlank() }
 
     // FIXME: 05/04/21 When we add a task server, getIssues is called with null query and it is called again when task
     //  dialog is opened it already shows previously fetched issues. Now when we click 3 dots to load more issues
     //  getIssues is called again with empty query, 0 offset and limit of 20 which results in no change in list as
     //  its already showing those items. The offset should not be 0 here.
-    private fun getTeamId(): String {
-        if (teamId == null) {
-            teamId =
+    private fun getTeamIds(): Map<String, String> {
+        if (teamIds == null) {
+            teamIds =
                 runBlocking {
-                    remoteDataSource.getTeamIdByKey(getTeamKey())
+                    remoteDataSource.getTeamIdsByKeys(getTeamKeys())
                 }
         }
-        return teamId!!
+        return teamIds!!
     }
 
     override fun getIssues(
@@ -75,7 +76,7 @@ class LinearRepository : NewBaseRepositoryImpl {
         limit: Int,
         withClosed: Boolean,
     ): Array<LinearTask> {
-        val issues = remoteDataSource.getIssues(getTeamId(), query, offset, limit, withClosed)
+        val issues = remoteDataSource.getIssues(getTeamIds().values.toList(), query, offset, limit, withClosed)
         return issues.map2Array { LinearTask(it, this) }
     }
 
@@ -86,7 +87,7 @@ class LinearRepository : NewBaseRepositoryImpl {
             override fun doTest() {
                 testJob = Job()
                 runBlocking(testJob) {
-                    remoteDataSource.testConnection(getTeamKey())
+                    remoteDataSource.testConnection(getTeamKeys())
                 }
             }
 

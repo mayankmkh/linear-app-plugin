@@ -46,8 +46,24 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             team.id
         }
 
+    suspend fun getTeamIdsByKeys(teamKeys: List<String>): Map<String, String> =
+        withContext(Dispatchers.IO) {
+            val response = apolloClient.query(GetTeamByKeyQuery()).execute()
+            response.errors?.getOrNull(0)?.let {
+                throw IllegalArgumentException(it.message)
+            }
+            val allTeams = response.data?.teams?.nodes ?: emptyList()
+            val result = mutableMapOf<String, String>()
+            for (key in teamKeys) {
+                val team = allTeams.find { it.key == key }
+                require(team != null) { "Team with key '$key' not found" }
+                result[key] = team.id
+            }
+            result
+        }
+
     fun getIssues(
-        teamId: String,
+        teamIds: List<String>,
         query: String?,
         offset: Int,
         limit: Int,
@@ -55,11 +71,11 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
     ): List<ShortIssueConnection.Node> {
         // FIXME: 04/04/21 Ignoring withClosed for now
         LOG.info(
-            "getIssues called with teamId: $teamId, query: $query, " +
+            "getIssues called with teamIds: $teamIds, query: $query, " +
                 "offset: $offset, limit: $limit, withClosed: $withClosed",
         )
         return try {
-            val result = runBlocking(Job()) { getIssues(teamId, query, offset, limit) }
+            val result = runBlocking(Job()) { getIssuesFromTeams(teamIds, query, offset, limit) }
             LOG.info("getIssues returned ${result.size} issues")
             result
         } catch (e: InterruptedException) {
@@ -74,6 +90,20 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             LOG.severe("Stack trace: ${e.stackTraceToString()}")
             emptyList()
         }
+    }
+
+    private suspend fun getIssuesFromTeams(
+        teamIds: List<String>,
+        query: String?,
+        offset: Int,
+        limit: Int,
+    ): List<ShortIssueConnection.Node> {
+        val allIssues = mutableListOf<ShortIssueConnection.Node>()
+        for (teamId in teamIds) {
+            val teamIssues = getIssues(teamId, query, offset, limit)
+            allIssues.addAll(teamIssues)
+        }
+        return allIssues.sortedByDescending { it.updatedAt }
     }
 
     private suspend fun getIssues(
@@ -212,7 +242,7 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             if (pageInfo === firstPageInfo) null else pageInfo
         }
 
-    suspend fun testConnection(teamKey: String) =
+    suspend fun testConnection(teamKeys: List<String>) =
         withContext(Dispatchers.IO) {
             val response = apolloClient.query(TestConnectionQuery()).execute()
             response.errors?.getOrNull(0)?.let {
@@ -220,8 +250,14 @@ class LinearRemoteDataSource(private val apolloClient: ApolloClient) {
             }
             val teams = response.data?.teams?.nodes
             require(!teams.isNullOrEmpty()) { "No teams found" }
-            val team = teams.find { it.key == teamKey }
-            require(team != null) { "Team with key '$teamKey' not found" }
+            val missingKeys = teamKeys.filter { key -> teams.none { it.key == key } }
+            require(missingKeys.isEmpty()) {
+                if (missingKeys.size == 1) {
+                    "Team with key '${missingKeys.first()}' not found"
+                } else {
+                    "Teams with keys ${missingKeys.joinToString(", ") { "'$it'" }} not found"
+                }
+            }
         }
 
     suspend fun getAvailableTaskStates(task: Task): MutableSet<CustomTaskState> =
